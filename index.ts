@@ -15,7 +15,8 @@ const openRouter = new OpenRouter({
   apiKey: process.env.API_KEY,
 });
 const instructions = "You are a helpful assistant.";
-const task = "write a function for adding two numbers in python.";
+console.log("Hi!, How can i help you?");
+const task = prompt(">");
 
 const input: InputsUnion1[] = [
   {
@@ -60,11 +61,22 @@ function isFunctionCallOrReasoningItem(
   return item.type === "function_call" || item.type === "reasoning";
 }
 
-async function bashTool(command: string): Promise<string> {
+interface BashToolResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+async function bashTool(command: string): Promise<BashToolResult> {
   const proc = Bun.spawn(["sh", "-c", command], {
     cwd: "./",
+    stderr: "pipe",
   });
-  return proc.stdout.text();
+  const [stdout, stderr, exitCode] = await Promise.all([
+    proc.stdout.text(),
+    proc.stderr.text(),
+    proc.exited,
+  ]);
+  return { stdout, stderr, exitCode };
 }
 
 const tools: ResponsesRequestToolFunction[] = [
@@ -85,7 +97,11 @@ const tools: ResponsesRequestToolFunction[] = [
   },
 ];
 
-while (1) {
+const maxIteration = 10;
+let iterationCount = 0;
+let finalText: string | undefined;
+while (iterationCount < maxIteration) {
+  iterationCount++;
   const response_1 = await openRouter.responses.send({
     responsesRequest: {
       model: MODEL,
@@ -107,9 +123,9 @@ while (1) {
     const finalMessage = [...response_1.output]
       .reverse()
       .find((item) => item.type === "message");
-    console.log(
-      finalMessage?.content.find((part) => part.type === "output_text")?.text,
-    );
+    finalText =
+      finalMessage?.content.find((part) => part.type === "output_text")?.text ??
+      "";
 
     console.log("Model used:", response_1.model);
     break;
@@ -130,3 +146,7 @@ while (1) {
     });
   }
 }
+if (finalText === undefined) {
+  console.warn("Warning: Maximum iterations reached");
+}
+console.log(finalText);
